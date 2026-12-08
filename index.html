@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>손익분기 ROAS 계산기</title>
+<style>
+  :root {
+    --bg: #eceae6;
+    --card: #ffffff;
+    --text: #16181d;
+    --muted: #6b7280;
+    --line: #dcdad5;
+    --accent: #2f5bea;
+    --accent-soft: #eef2fe;
+    --warn: #b42318;
+    --paper: #fffdf8;
+    --ink: #1d1d1b;
+    --ink-soft: #77746c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111316;
+      --card: #1b1e23;
+      --text: #f1f2f4;
+      --muted: #9aa1ad;
+      --line: #2c3038;
+      --accent: #7c9cff;
+      --accent-soft: #232a3d;
+      --warn: #ff8a80;
+      /* 영수증 종이는 다크 모드에서도 종이색 유지 */
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Segoe UI", sans-serif;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+  }
+  main {
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 20px 16px calc(40px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 22px; margin: 4px 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+
+  /* 입력 카드 */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 22px;
+  }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
+  label { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .field + .field { margin-top: 14px; }
+  .input-wrap { position: relative; }
+  input {
+    width: 100%;
+    font-size: 20px; /* 16px 이상: iOS 자동 확대 방지 */
+    font-weight: 600;
+    padding: 12px 48px 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    outline: none;
+  }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .unit {
+    position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+    color: var(--muted); font-size: 16px; pointer-events: none;
+  }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .error { color: var(--warn); font-size: 14px; margin-top: 10px; display: none; }
+
+  /* 영수증 */
+  .receipt {
+    --tooth: 10px;
+    position: relative;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 26px 22px 30px;
+    font-family: "D2Coding", "Consolas", "SFMono-Regular", "Menlo", "Courier New", "Malgun Gothic", monospace;
+    font-size: 14px;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,.12));
+    /* 위아래 톱니 가장자리 */
+    -webkit-mask:
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x,
+      conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth) 51% repeat-x;
+            mask:
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x,
+      conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth) 51% repeat-x;
+  }
+  .r-head { text-align: center; }
+  .r-title { font-size: 18px; font-weight: 700; letter-spacing: .12em; margin: 0; }
+  .r-sub { font-size: 12px; color: var(--ink-soft); margin: 2px 0 0; }
+  .r-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-soft); margin-top: 12px; }
+  .r-rule { border: 0; border-top: 1.5px dashed var(--ink-soft); margin: 12px 0; opacity: .7; }
+  .r-rule.double { border-top: 3px double var(--ink); opacity: 1; }
+  .r-section { font-size: 12px; color: var(--ink-soft); margin: 0 0 6px; }
+  .r-row {
+    display: flex; align-items: baseline; gap: 6px; margin: 4px 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .r-row .k { white-space: nowrap; }
+  .r-row .dots { flex: 1; border-bottom: 1.5px dotted var(--ink-soft); transform: translateY(-4px); opacity: .6; min-width: 12px; }
+  .r-row .v { white-space: nowrap; font-weight: 700; }
+  .r-calc { font-size: 11px; color: var(--ink-soft); margin: -2px 0 8px; text-align: right; }
+  .r-total { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 2px; }
+  .r-total .k { font-size: 15px; font-weight: 700; }
+  .r-total .v { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .r-foot { text-align: center; font-size: 12px; color: var(--ink-soft); margin-top: 14px; line-height: 1.6; }
+  .r-barcode {
+    height: 40px; margin: 14px auto 4px; width: 78%;
+    background: repeating-linear-gradient(90deg,
+      var(--ink) 0 2px, transparent 2px 4px, var(--ink) 4px 5px, transparent 5px 8px,
+      var(--ink) 8px 11px, transparent 11px 12px, var(--ink) 12px 13px, transparent 13px 16px);
+    opacity: .85;
+  }
+  .r-code { text-align: center; font-size: 11px; letter-spacing: .3em; color: var(--ink-soft); }
+  .void .v, .void .r-total .v { color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<main>
+  <h1>손익분기 ROAS 계산기</h1>
+  <p class="sub">값을 바꾸면 영수증이 바로 다시 찍힙니다.</p>
+
+  <section class="card">
+    <h2>입력</h2>
+    <div class="field">
+      <label for="aov">객단가</label>
+      <div class="input-wrap">
+        <input id="aov" type="text" inputmode="numeric" autocomplete="off" value="50,000">
+        <span class="unit">원</span>
+      </div>
+      <div class="hint">주문 1건당 평균 매출</div>
+    </div>
+    <div class="field">
+      <label for="margin">마진율</label>
+      <div class="input-wrap">
+        <input id="margin" type="text" inputmode="decimal" autocomplete="off" value="30">
+        <span class="unit">%</span>
+      </div>
+      <div class="hint">광고비를 빼기 전 매출 대비 이익 비율</div>
+    </div>
+    <div class="field">
+      <label for="cvr">전환율</label>
+      <div class="input-wrap">
+        <input id="cvr" type="text" inputmode="decimal" autocomplete="off" value="2">
+        <span class="unit">%</span>
+      </div>
+      <div class="hint">클릭 대비 구매 비율</div>
+    </div>
+    <div class="error" id="error"></div>
+  </section>
+
+  <section class="receipt" id="receipt" aria-live="polite">
+    <div class="r-head">
+      <p class="r-title">손익분기 영수증</p>
+      <p class="r-sub">BREAKEVEN ROAS RECEIPT</p>
+    </div>
+    <div class="r-meta"><span id="r-date"></span><span>No. <span id="r-no">0001</span></span></div>
+
+    <hr class="r-rule">
+    <p class="r-section">[입력]</p>
+    <div class="r-row"><span class="k">객단가</span><span class="dots"></span><span class="v" id="r-aov">–</span></div>
+    <div class="r-row"><span class="k">마진율</span><span class="dots"></span><span class="v" id="r-margin">–</span></div>
+    <div class="r-row"><span class="k">전환율</span><span class="dots"></span><span class="v" id="r-cvr">–</span></div>
+
+    <hr class="r-rule">
+    <p class="r-section">[광고비 한도]</p>
+    <div class="r-row"><span class="k">허용 CPA</span><span class="dots"></span><span class="v" id="r-cpa">–</span></div>
+    <div class="r-calc" id="r-cpa-calc">객단가 × 마진율</div>
+    <div class="r-row"><span class="k">허용 CPC</span><span class="dots"></span><span class="v" id="r-cpc">–</span></div>
+    <div class="r-calc" id="r-cpc-calc">허용 CPA × 전환율</div>
+
+    <hr class="r-rule double">
+    <div class="r-total"><span class="k">손익분기 ROAS</span><span class="v" id="r-roas">–</span></div>
+    <div class="r-calc" id="r-roas-calc">1 ÷ 마진율</div>
+    <hr class="r-rule double">
+
+    <div class="r-foot">
+      ROAS는 이보다 높게,<br>CPA·CPC는 이보다 낮게.<br>이 선을 넘으면 팔수록 손해입니다.
+    </div>
+    <div class="r-barcode" aria-hidden="true"></div>
+    <div class="r-code" id="r-code" aria-hidden="true"></div>
+  </section>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const aovEl = $('aov'), marginEl = $('margin'), cvrEl = $('cvr');
+
+  const parse = (el) => {
+    const v = parseFloat(el.value.replace(/[^0-9.]/g, ''));
+    return Number.isFinite(v) ? v : NaN;
+  };
+  const won = (n) => Math.round(n).toLocaleString('ko-KR') + '원';
+  const pct = (n, d = 2) => n.toLocaleString('ko-KR', { maximumFractionDigits: d }) + '%';
+
+  // 영수증 날짜
+  const now = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  $('r-date').textContent = `${now.getFullYear()}.${p2(now.getMonth() + 1)}.${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
+  let printNo = 0;
+
+  function calc() {
+    const aov = parse(aovEl);
+    const margin = parse(marginEl) / 100;
+    const cvr = parse(cvrEl) / 100;
+
+    const okAov = aov > 0;
+    const okMargin = margin > 0 && margin <= 1;
+    const okCvr = cvr > 0 && cvr <= 1;
+
+    const err = [];
+    if (!okAov) err.push('객단가를 입력하세요.');
+    if (!okMargin) err.push('마진율은 0보다 크고 100 이하여야 합니다.');
+    if (!okCvr) err.push('전환율은 0보다 크고 100 이하여야 합니다.');
+    $('error').textContent = err.join(' ');
+    $('error').style.display = err.length ? 'block' : 'none';
+
+    const roas = okMargin ? 1 / margin : NaN;
+    const cpa = okMargin && okAov ? aov * margin : NaN;
+    const cpc = Number.isFinite(cpa) && okCvr ? cpa * cvr : NaN;
+
+    $('r-aov').textContent = okAov ? won(aov) : '–';
+    $('r-margin').textContent = okMargin ? pct(margin * 100) : '–';
+    $('r-cvr').textContent = okCvr ? pct(cvr * 100) : '–';
+
+    $('r-cpa').textContent = Number.isFinite(cpa) ? won(cpa) : '–';
+    $('r-cpc').textContent = Number.isFinite(cpc) ? won(cpc) : '–';
+    $('r-roas').textContent = Number.isFinite(roas) ? pct(roas * 100, 1) : '–';
+
+    $('r-cpa-calc').textContent = Number.isFinite(cpa)
+      ? `${won(aov)} × ${pct(margin * 100)}` : '객단가 × 마진율';
+    $('r-cpc-calc').textContent = Number.isFinite(cpc)
+      ? `${won(cpa)} × ${pct(cvr * 100)}` : '허용 CPA × 전환율';
+    $('r-roas-calc').textContent = Number.isFinite(roas)
+      ? `1 ÷ ${pct(margin * 100)}` : '1 ÷ 마진율';
+
+    $('receipt').classList.toggle('void', err.length > 0);
+
+    printNo += 1;
+    $('r-no').textContent = String(printNo).padStart(4, '0');
+    $('r-code').textContent = Number.isFinite(cpa)
+      ? `${Math.round(aov)}${String(Math.round(margin * 1000)).padStart(4, '0')}${String(Math.round(cvr * 1000)).padStart(4, '0')}`
+      : '0000000000';
+  }
+
+  // 객단가 입력 시 천 단위 콤마 유지
+  aovEl.addEventListener('input', () => {
+    const digits = aovEl.value.replace(/[^0-9]/g, '');
+    const posFromEnd = aovEl.value.length - aovEl.selectionStart;
+    aovEl.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
+    const pos = Math.max(0, aovEl.value.length - posFromEnd);
+    aovEl.setSelectionRange(pos, pos);
+  });
+
+  [aovEl, marginEl, cvrEl].forEach((el) => {
+    el.addEventListener('input', calc);
+    el.addEventListener('focus', () => el.select());
+  });
+  calc();
+</script>
+</body>
+</html>
