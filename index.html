@@ -159,6 +159,14 @@
       </div>
       <div class="hint">클릭 대비 구매 비율</div>
     </div>
+    <div class="field">
+      <label for="spend">광고비</label>
+      <div class="input-wrap">
+        <input id="spend" type="text" inputmode="numeric" autocomplete="off" value="1,000,000">
+        <span class="unit">원</span>
+      </div>
+      <div class="hint">집행할 (또는 집행한) 광고비 총액 · 비워두면 생략</div>
+    </div>
     <div class="error" id="error"></div>
   </section>
 
@@ -174,6 +182,7 @@
     <div class="r-row"><span class="k">객단가</span><span class="dots"></span><span class="v" id="r-aov">–</span></div>
     <div class="r-row"><span class="k">마진율</span><span class="dots"></span><span class="v" id="r-margin">–</span></div>
     <div class="r-row"><span class="k">전환율</span><span class="dots"></span><span class="v" id="r-cvr">–</span></div>
+    <div class="r-row"><span class="k">광고비</span><span class="dots"></span><span class="v" id="r-spend">–</span></div>
 
     <hr class="r-rule">
     <p class="r-section">[광고비 한도]</p>
@@ -181,6 +190,17 @@
     <div class="r-calc" id="r-cpa-calc">객단가 × 마진율</div>
     <div class="r-row"><span class="k">허용 CPC</span><span class="dots"></span><span class="v" id="r-cpc">–</span></div>
     <div class="r-calc" id="r-cpc-calc">허용 CPA × 전환율</div>
+
+    <div id="r-spend-block">
+      <hr class="r-rule">
+      <p class="r-section">[이 광고비로 본전 내려면]</p>
+      <div class="r-row"><span class="k">필요 매출</span><span class="dots"></span><span class="v" id="r-rev">–</span></div>
+      <div class="r-calc" id="r-rev-calc">광고비 ÷ 마진율</div>
+      <div class="r-row"><span class="k">필요 주문</span><span class="dots"></span><span class="v" id="r-orders">–</span></div>
+      <div class="r-calc" id="r-orders-calc">광고비 ÷ 허용 CPA</div>
+      <div class="r-row"><span class="k">필요 클릭</span><span class="dots"></span><span class="v" id="r-clicks">–</span></div>
+      <div class="r-calc" id="r-clicks-calc">필요 주문 ÷ 전환율</div>
+    </div>
 
     <hr class="r-rule double">
     <div class="r-total"><span class="k">손익분기 ROAS</span><span class="v" id="r-roas">–</span></div>
@@ -197,7 +217,7 @@
 
 <script>
   const $ = (id) => document.getElementById(id);
-  const aovEl = $('aov'), marginEl = $('margin'), cvrEl = $('cvr');
+  const aovEl = $('aov'), marginEl = $('margin'), cvrEl = $('cvr'), spendEl = $('spend');
 
   const parse = (el) => {
     const v = parseFloat(el.value.replace(/[^0-9.]/g, ''));
@@ -205,6 +225,7 @@
   };
   const won = (n) => Math.round(n).toLocaleString('ko-KR') + '원';
   const pct = (n, d = 2) => n.toLocaleString('ko-KR', { maximumFractionDigits: d }) + '%';
+  const fmtNum = (n) => n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
 
   // 영수증 날짜
   const now = new Date();
@@ -247,6 +268,24 @@
     $('r-roas-calc').textContent = Number.isFinite(roas)
       ? `1 ÷ ${pct(margin * 100)}` : '1 ÷ 마진율';
 
+    // 광고비 기준 손익분기 (광고비는 선택 입력)
+    const spend = parse(spendEl);
+    const hasSpend = spend > 0;
+    $('r-spend').textContent = hasSpend ? won(spend) : '–';
+    $('r-spend-block').style.display = hasSpend ? '' : 'none';
+    if (hasSpend) {
+      const rev = okMargin ? spend / margin : NaN;
+      const orders = Number.isFinite(cpa) ? spend / cpa : NaN;
+      const clicks = Number.isFinite(orders) && okCvr ? orders / cvr : NaN;
+      const cnt = (n, unit) => Math.ceil(n - 1e-9).toLocaleString('ko-KR') + unit;
+      $('r-rev').textContent = Number.isFinite(rev) ? won(rev) : '–';
+      $('r-orders').textContent = Number.isFinite(orders) ? cnt(orders, '건') : '–';
+      $('r-clicks').textContent = Number.isFinite(clicks) ? cnt(clicks, '회') : '–';
+      $('r-rev-calc').textContent = Number.isFinite(rev) ? `${won(spend)} ÷ ${pct(margin * 100)}` : '광고비 ÷ 마진율';
+      $('r-orders-calc').textContent = Number.isFinite(orders) ? `${won(spend)} ÷ ${won(cpa)} (올림)` : '광고비 ÷ 허용 CPA';
+      $('r-clicks-calc').textContent = Number.isFinite(clicks) ? `${fmtNum(orders)}건 ÷ ${pct(cvr * 100)} (올림)` : '필요 주문 ÷ 전환율';
+    }
+
     $('receipt').classList.toggle('void', err.length > 0);
 
     printNo += 1;
@@ -256,16 +295,16 @@
       : '0000000000';
   }
 
-  // 객단가 입력 시 천 단위 콤마 유지
-  aovEl.addEventListener('input', () => {
-    const digits = aovEl.value.replace(/[^0-9]/g, '');
-    const posFromEnd = aovEl.value.length - aovEl.selectionStart;
-    aovEl.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
-    const pos = Math.max(0, aovEl.value.length - posFromEnd);
-    aovEl.setSelectionRange(pos, pos);
-  });
+  // 금액 입력 시 천 단위 콤마 유지
+  [aovEl, spendEl].forEach((el) => el.addEventListener('input', () => {
+    const digits = el.value.replace(/[^0-9]/g, '');
+    const posFromEnd = el.value.length - el.selectionStart;
+    el.value = digits ? Number(digits).toLocaleString('ko-KR') : '';
+    const pos = Math.max(0, el.value.length - posFromEnd);
+    el.setSelectionRange(pos, pos);
+  }));
 
-  [aovEl, marginEl, cvrEl].forEach((el) => {
+  [aovEl, marginEl, cvrEl, spendEl].forEach((el) => {
     el.addEventListener('input', calc);
     el.addEventListener('focus', () => el.select());
   });
